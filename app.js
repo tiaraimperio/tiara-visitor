@@ -2,7 +2,7 @@
 {
 const $ = i => document.getElementById(i), esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const store = { get(k) { try { return localStorage.getItem('tv_' + k) } catch { return null } }, set(k, v) { try { v == null ? localStorage.removeItem('tv_' + k) : localStorage.setItem('tv_' + k, v) } catch { } } };
-let L = store.get('lang') || 'en', view = '', mode = 'car', G = null, O = null, lastG = 0, wait = null, tab = 'permits', timer = 0, failed = false, card = '';
+let L = store.get('lang') || 'en', view = '', mode = 'car', G = null, O = null, lastG = 0, wait = null, tab = 'over', W = null, timer = 0, failed = false, card = '';
 const toCard = s => { const m = flat(s).match(/^([VCS])(\d{3})$/); return m ? m[1] + '-' + m[2] : '' }, cardBox = c => c ? `<p class="good">${t('Card no. ', 'No. kad ')}<b>${esc(c)}</b></p>` : '';
 const t = (e, b) => L == 'bm' ? b : e;
 const SITE = location.origin + location.pathname.replace(/index\.html$/, '');
@@ -67,7 +67,8 @@ function lang() {
   for (const [i, P] of [['w-type', TYPES.slice(0, 7)], ['e-type', TYPES], ['e-bay', BAYS]]) { const v = $(i).value; $(i).innerHTML = P.map(x => `<option value="${x[0]}">${t(...x)}</option>`).join(''); if (v) $(i).value = v }
   $('g-s').options[0].text = t('Day shift', 'Shift siang'); $('g-s').options[1].text = t('Night shift', 'Shift malam'); $('e-night').options[0].text = t('No', 'Tidak'); $('e-night').options[1].text = t('Yes', 'Ya');
   const ph = { find: ['Plate, name, unit or code', 'Plat, nama, unit atau kod'], pq: ['Check a unit, e.g. A-08-07', 'Semak unit, cth. A-08-07'], 'o-q': ['Search', 'Cari'], 'o-hn': ['Host name', 'Nama host'], 'o-hm': ['Host email', 'Email host'], 'wl-k': ['Plate, unit or IC', 'Plat, unit atau IC'], 'wl-m': ['Instruction to guard', 'Arahan kepada guard'], 'g-n': ['Name', 'Nama'] }; for (const k in ph) $(k).placeholder = t(...ph[k]);
-  $('ot').innerHTML = [['permits', 'Permits', 'Permit'], ['log', 'Visitor log', 'Log pelawat'], ['stay', 'Short stay', 'Short-stay'], ['watch', 'Watch list', 'Senarai perhatian'], ['setup', 'Set up', 'Tetapan']].map(x => `<button data-t="${x[0]}" aria-pressed="${x[0] == tab}">${t(x[1], x[2])}</button>`).join('');
+  const NAV = { over: 'M3 11l9-8 9 8v10h-6v-6H9v6H3z', permits: 'M5 2h10l4 4v16H5zM8 9v2h8V9zM8 13v2h8v-2zM8 17v2h5v-2z', log: 'M3 4h3v3H3zM8 4h13v3H8zM3 10.5h3v3H3zM8 10.5h13v3H8zM3 17h3v3H3zM8 17h13v3H8z', stay: 'M2 5h3v8h17v7h-3v-3H5v3H2zM11 7h7a4 4 0 0 1 4 4v1H11zM7.5 7a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5', watch: 'M12 2l11 19H1zM11 9v6h2V9zM11 16.5v2h2v-2z', setup: 'M10 2h4l.6 3 2 .9 2.7-1.5 2.3 3-2 2.2v2.8l2 2.2-2.3 3-2.7-1.5-2 .9-.6 3h-4l-.6-3-2-.9-2.7 1.5-2.3-3 2-2.2V9.6l-2-2.2 2.3-3L7.4 5.900l2-.9zM12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7' };
+  $('ot').innerHTML = [['over', 'Overview', 'Ringkasan'], ['permits', 'Permits', 'Permit'], ['log', 'Visitor log', 'Log'], ['stay', 'Short stay', 'Short-stay'], ['watch', 'Watch list', 'Perhatian'], ['setup', 'Set up', 'Tetapan']].map(x => `<button data-t="${x[0]}" aria-pressed="${x[0] == tab}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${NAV[x[0]]}" fill="currentColor" fill-rule="evenodd"/></svg><span>${t(x[1], x[2])}</span></button>`).join('');
 }
 $('lang').onclick = () => { L = L == 'en' ? 'bm' : 'en'; store.set('lang', L); lang(); paint() };
 function paint() { if (view == 'guard' && G) drawG(); if (view == 'office' && O) drawO(); if (view == 'walk-in') drawW(); if (view == 'signin') signin(); pbtn() }
@@ -77,9 +78,9 @@ function route() {
   const h = location.hash.slice(1), k = /^[VCS]-\d{3}$/i.test(h) && toCard(h); if (k) { card = k; if (k[0] == 'C') $('w-type').value = 'Contractor'; const m = mine(); if (m && m.card != k && (m.card || !['Waiting', 'Inside'].includes(m.st))) store.set('mine', null) } let v = k ? k[0] == 'S' ? 'short-stay' : 'walk-in' : ['walk-in', 'short-stay', 'guard', 'office', 'poster'].includes(h) ? h : h.startsWith('h-') ? 'host' : 'walk-in';
   if (v == 'guard' && !store.get('guard') && !store.get('office') || v == 'office' && !store.get('office')) { signin.role = v; v = 'signin' }
   for (const i of ['w-card', 'h-card']) $(i).innerHTML = cardBox(card);
-  view = v; for (const s of document.querySelectorAll('main>section')) s.hidden = s.id != 'v-' + v; $('bye').hidden = v != 'office'; bar(''); scrollTo(0, 0); clearTimeout(timer);
+  view = v; for (const s of document.querySelectorAll('main>section')) s.hidden = s.id != 'v-' + v; $('bye').hidden = v != 'office'; document.body.classList.toggle('of', v == 'office'); bar(''); scrollTo(0, 0); clearTimeout(timer);
   if ($('dlg').open) $('dlg').close();
-  if (v == 'signin') signin(); if (v == 'guard') loadG(); if (v == 'office') loadO(); if (v == 'walk-in') { drawW(); poll() } if (v == 'host') host(h.slice(2)); if (v == 'poster') $('pqr').innerHTML = qr(SITE);
+  if (v == 'signin') signin(); if (v == 'guard') loadG(); if (v == 'office') { loadO(); loadW() } if (v == 'walk-in') { drawW(); poll() } if (v == 'host') host(h.slice(2)); if (v == 'poster') $('pqr').innerHTML = qr(SITE);
   if (v == 'short-stay') { $('h-from').min = plus(today(), -1); $('h-from').value ||= today(); $('h-to').min = plus(today(), 1) }
 }
 function bar(m, b, f) { $('bar').hidden = !m; $('bart').textContent = m; $('barb').hidden = !b; if (b) { $('barb').textContent = b; $('barb').onclick = f } }
@@ -87,7 +88,7 @@ function bar(m, b, f) { $('bar').hidden = !m; $('bart').textContent = m; $('barb
 // ---- sign in (office PIN, or one-time code for the guard tablet)
 function signin() { const g = signin.role == 'guard'; $('lt').textContent = g ? t('Connect this device', 'Sambung peranti ini') : t('Office sign-in', 'Log masuk pejabat'); $('lh').textContent = g ? t('Ask the office for a connection code (Office, Set up). You only do this once on this device.', 'Minta kod sambungan daripada pejabat (Office, Tetapan). Buat sekali sahaja pada peranti ini.') : t('This device stays signed in until you sign out.', 'Peranti ini kekal login sehingga anda log keluar.'); $('ll').textContent = g ? t('8-digit code', 'Kod 8 digit') : t('Office PIN', 'PIN pejabat'); $('l-code').type = g ? 'text' : 'password' }
 $('lf').onsubmit = async e => { e.preventDefault(); const r = signin.role, c = $('l-code').value.trim(); $('lerr').hidden = true; if (!c) return $('l-code').focus(); try { const x = await hold(e.submitter, () => api(r == 'guard' ? 'pair' : 'login', { code: c, pin: c })); store.set(r, x.token); if (r == 'guard') store.set('duty', null); $('l-code').value = ''; route() } catch (x) { bad('l-code', 'lerr', why(x)) } };
-$('bye').onclick = () => { store.set('office', null); O = null; route() };
+$('bye').onclick = () => { store.set('office', null); O = W = null; route() };
 
 // ---- visitor on foot
 const mine = () => { try { return JSON.parse(store.get('mine')) } catch { return null } };
@@ -134,7 +135,7 @@ async function loadG(quiet) {
   if (!document.hidden) try { G = await api('gstate', {}, store.get('guard') ? 'guard' : 'office'); lastG = Date.now(); failed = false; bar(''); if (view == 'guard') { drawG(); needGuard() } } catch (x) { if (view != 'guard') return; failed = true; bar(lastG ? t('Not updated since ', 'Tidak dikemas kini sejak ') + tm(lastG) + '. ' + why(x) : why(x), t('Try again', 'Cuba lagi'), () => loadG()) }
   if (view == 'guard') { clearTimeout(timer); timer = setTimeout(loadG, failed ? 8000 : 20000) }
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (view == 'guard') loadG(); if (view == 'walk-in') poll(); if (view == 'office' && !$('dlg').open) loadO(); update() } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (view == 'guard') loadG(); if (view == 'walk-in') poll(); if (view == 'office' && !$('dlg').open) { loadO(); loadW() } update() } });
 const Gapi = (a, d) => api(a, { ...d, by: by().name }, store.get('guard') ? 'guard' : 'office');
 async function act(a, d) { try { return await Gapi(a, d) } catch (x) { if (x.code == 'gone') loadG(); throw x } }
 const hello = g => { const n = G.inside.length + G.stays.filter(s => s.inside).length; if (!n) return false; dlg(`<h2>${t('Hello ', 'Hai ')}${esc(g)}</h2><p>${t(`${n} visitors are still recorded as inside.`, `${n} pelawat masih direkod di dalam.`)} ${G.inside.filter(late).length ? t('Check the ones in red first.', 'Semak yang merah dahulu.') : ''}</p>`, [[t('OK', 'OK'), null, 'p']]); return true };
@@ -223,19 +224,58 @@ document.addEventListener('click', e => {
   if (d.p) { const of = view == 'office'; permit((of ? O : G).permits.find(x => x.id == d.p), of) }
   if (d.q) take(G.queue.find(x => x.key == d.q));
   if (d.pg) pairFor(b, d.pg);
-  if (d.t) { tab = d.t; lang(); drawO(); loadO() } if (d.v) show(O.log.find(x => x.code == d.v)); if (d.sv) ostay(O.stays.find(x => x.code == d.sv));
+  if (d.t) { tab = d.t; lang(); drawO(); loadO(); loadW() } if (d.day) { $('o-from').value = $('o-to').value = d.day; tab = 'log'; lang(); drawO(); loadO(); scrollTo(0, 0) } if (d.v) show(O.log.find(x => x.code == d.v)); if (d.sv) ostay(O.stays.find(x => x.code == d.sv));
   const del = (a, x, f) => dlg(`<h2>${t('Remove?', 'Buang?')}</h2><p>${esc(b.closest('.item').querySelector('div').innerText)}</p>`, [[t('Remove', 'Buang'), async () => { await api(a, x, 'office'); f?.(); await loadO() }, 'r'], [t('Cancel', 'Batal')]]);
   if (d.w) { const w = O.watch[+d.w]; del('watchDel', w) } if (d.dev) del('deviceDel', { id: d.dev }); if (d.hd) del('hostDel', { unit: d.hd }); if (d.gn) { if (O.guards.length < 2) return; del('guards', { names: O.guards.filter((_, i) => i != +d.gn) }) }
 });
+
+// ---- office overview: today at a glance, from the same records as the log
+const KIND = [
+  ['v', 'Visitors', 'Pelawat', 'M12 3a4 4 0 1 1 0 8 4 4 0 0 1 0-8M4 21c0-5 3.5-8 8-8s8 3 8 8z'],
+  ['c', 'Contractors, movers', 'Kontraktor, pemindah', 'M3 17h18v3H3zM5 16a7 7 0 0 1 5-6.7V14h4V9.3A7 7 0 0 1 19 16zM10.5 6h3v6h-3z'],
+  ['d', 'Deliveries, rides', 'Penghantaran, e-hailing', 'M2 6h12v10H2zM15 9h4l3 4v3h-7zM6 15.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5M18 15.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5'],
+  ['s', 'Short-stay guests', 'Tetamu short-stay', 'M9 2h6v5h4v13H5V7h4zM11 4v3h2V4zM8 10h1.5v7H8zM11.2 10h1.5v7h-1.5zM14.5 10H16v7h-1.5z']];
+const kind = r => /Contractor|Mover|Home services/.test(r.type) ? 'c' : /Delivery|E-hailing/.test(r.type) ? 'd' : 'v';
+const icon = k => `<span class="ic k${k}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${KIND.find(q => q[0] == k)[3]}" fill="currentColor" fill-rule="evenodd"/></svg></span>`;
+async function loadW() {
+  if (view != 'office' || tab != 'over') return; clearTimeout(timer);
+  if (!document.hidden) try { W = await api('ostate', { from: plus(today(), -6), to: today() }, 'office'); W.t = Date.now(); drawV(); } catch (x) { if (view == 'office' && tab == 'over') bar(why(x), t('Try again', 'Cuba lagi'), () => { bar(''); loadW() }) }
+  if (view == 'office' && tab == 'over') { clearTimeout(timer); timer = setTimeout(loadW, 60000) }
+}
+function chart(D, dn) {
+  const mx = Math.max(4, ...dn), st = [1, 2, 5, 10, 20, 25, 50, 100, 200, 500].find(x => mx / x <= 4) || 1000, hi = Math.ceil(mx / st) * st, X = i => 30 + i * 42, Y = n => 150 - n / hi * 132, P = dn.map((n, i) => X(i) + ' ' + Y(n)), dn1 = t('Mon Tue Wed Thu Fri Sat Sun', 'Isn Sel Rab Kha Jum Sab Ahd').split(' ');
+  let g = ''; for (let n = 0; n <= hi; n += st) g += `<path d="M30 ${Y(n)}H282" class="gr"/><text x="23" y="${Y(n) + 4}" text-anchor="end">${n}</text>`;
+  return `<div class="lc"><svg viewBox="0 0 304 174" aria-hidden="true">${g}<path d="M${P.join('L')}L282 150L30 150Z" class="ar"/><path d="M${P.join('L')}" class="ln"/>${dn.map((n, i) => `<circle cx="${X(i)}" cy="${Y(n)}" r="4.5" class="dt"/>`).join('')}<text x="${X(6)}" y="${Math.max(12, Y(dn[6]) - 10)}" text-anchor="middle" class="vl">${dn[6]}</text>${D.map((d, i) => `<text x="${X(i)}" y="169" text-anchor="middle">${d == today() ? t('Today', 'Hari ini') : dn1[(dow(d) + 6) % 7]}</text>`).join('')}</svg>${D.map((d, i) => `<button data-day="${d}" style="left:${(X(i) - 21) / 3.04}%" title="${dm(d)}: ${dn[i]}" aria-label="${dm(d)}: ${dn[i]}"></button>`).join('')}</div>`;
+}
+function drawV() {
+  const b = $('ov'); if (tab != 'over') return; if (!W) { b.innerHTML = `<p class="mut">${t('Loading…', 'Memuatkan…')}</p>`; return }
+  const T = today(), came = [...W.log.filter(r => r.at && r.st != 'Refused').map(r => ({ k: kind(r), at: +r.at })), ...W.stays.map(s => ({ k: 's', at: +(s.first ?? (s.ok ? Date.parse(s.from + 'T04:00:00Z') : 0)) })).filter(s => s.at)];
+  const inside = [...W.log.filter(r => r.st == 'Inside').map(kind), ...W.stays.filter(s => s.inside).map(() => 's')], num = (A, k) => A.filter(x => x == k).length, now = came.filter(x => day(x.at) == T), kinds = now.map(x => x.k), top = Math.max(1, ...KIND.map(k => num(kinds, k[0]))), name = k => t(k[1], k[2]);
+  const gone = W.log.filter(r => r.st == 'Left' && r.out && day(r.out) == T), avg = gone.length ? span2(gone.reduce((a, r) => a + (r.out - r.at), 0) / gone.length) : '–';
+  const hrs = Array(24).fill(0); now.forEach(x => hrs[my(x.at).getUTCHours()]++); const hm = Math.max(1, ...hrs), peak = hrs.indexOf(Math.max(...hrs)), h2 = h => (h % 12 || 12) + (h < 12 ? 'am' : 'pm');
+  const D = [...Array(7)].map((_, i) => plus(T, i - 6)), dn = D.map(d => came.filter(x => day(x.at) == d).length);
+  const nd = s => Math.round((Date.parse(s.to) - Date.parse(T)) / 864e5), q = [...W.log.filter(r => r.st == 'Inside' && late(r)).map(r => ({ k: kind(r), u: r.unit, n: r.name, p: r.plate, c: 'hi', g: t('Overstayed', 'Lebih masa') })), ...W.stays.filter(s => s.inside && (over(s) || dead(s))).map(s => ({ k: 's', u: s.unit, n: s.name, p: s.plate, c: 'hi', g: dead(s) ? t('Pass cancelled', 'Pas dibatalkan') : t('Stay ended', 'Tempoh tamat') })), ...W.stays.filter(s => s.inside && !over(s) && !dead(s)).sort((x, y) => x.to.localeCompare(y.to)).map(s => ({ k: 's', u: s.unit, n: s.name, p: s.plate, c: nd(s) < 1 ? 'md' : 'lo', g: nd(s) < 1 ? t('Leaves today', 'Keluar hari ini') : nd(s) == 1 ? t('Leaves tomorrow', 'Keluar esok') : t(`Leaves in ${nd(s)} days`, `Keluar lagi ${nd(s)} hari`) }))];
+  const act = [...W.log.filter(r => r.at && r.st != 'Refused').map(r => ({ k: kind(r), at: +r.at, n: r.name, u: r.unit, d: 1 })), ...W.log.filter(r => r.out).map(r => ({ k: kind(r), at: +r.out, n: r.name, u: r.unit })), ...W.stays.filter(s => s.last).map(s => ({ k: 's', at: +s.last, n: s.name, u: s.unit, d: s.inside }))].sort((x, y) => y.at - x.at).slice(0, 5);
+  const on = W.devices.length; $('sst').innerHTML = `<b>${t('Guard devices', 'Peranti guard')}</b>${on ? t(`${on} connected`, `${on} disambung`) : t('None connected yet', 'Belum ada disambung')}`;
+  const all = (id, a = t('View all', 'Lihat semua')) => `<button class="va" data-t="${id}">${a}</button>`;
+  b.innerHTML = `<div class="ohd"><h2>${t('Overview', 'Ringkasan')}</h2><p class="mut">${t('Visitors at Tiara Imperio, ', 'Pelawat di Tiara Imperio, ')}${dm(T)}</p></div>
+  <section class="cd"><div class="ch"><h3>${t('Inside now', 'Di dalam sekarang')} <strong>${inside.length}</strong></h3>${all('log')}</div><div class="kg">${KIND.map(k => `<div class="kc"><div>${icon(k[0])}<b>${name(k)}</b></div><dl><dt>${t('Inside', 'Di dalam')}</dt><dt>${t('Today', 'Hari ini')}</dt><dd>${num(inside, k[0])}</dd><dd>${num(kinds, k[0])}</dd></dl></div>`).join('')}</div></section>
+  <div class="og">
+  <section class="cd"><div class="ch"><h3>${t('Entered today', 'Masuk hari ini')}</h3><strong>${now.length}</strong></div>${KIND.map(k => { const n = num(kinds, k[0]); return `<div class="kr">${icon(k[0])}<div><div class="row sp"><span>${name(k)}</span><b>${n}</b></div><div class="kb"><i class="b${k[0]}" style="width:${n / top * 100}%"></i></div></div></div>` }).join('')}</section>
+  <section class="cd"><div class="ch"><h3>${t('Check these', 'Perlu disemak')}</h3>${all('stay')}</div>${q.slice(0, 5).map(x => `<div class="qi">${icon(x.k)}<div><b>${esc(x.u)}</b><span>${x.p ? esc(x.p) + ' · ' : ''}${esc(x.n)}</span></div><em class="${x.c}">${x.g}</em></div>`).join('') || `<p class="mut">${t('Nothing to check. No one has overstayed.', 'Tiada apa untuk disemak. Tiada yang lebih masa.')}</p>`}${q.length > 5 ? `<p class="mut">${t(`and ${q.length - 5} more`, `dan ${q.length - 5} lagi`)}</p>` : ''}</section>
+  <section class="cd"><div class="ch"><h3>${t('Last 7 days', '7 hari lepas')}</h3><span class="mut">${t('Tap a day for its log', 'Tekan hari untuk lognya')}</span></div>${chart(D, dn)}<dl class="ft"><dt>${t('7-day total', 'Jumlah')}</dt><dt>${t('Left today', 'Dah keluar')}</dt><dt>${t('Average visit', 'Purata')}</dt><dd>${dn.reduce((a, n) => a + n, 0)}</dd><dd>${gone.length}</dd><dd>${avg}</dd></dl></section>
+  <section class="cd w2"><div class="ch"><h3>${t('Entries by hour today', 'Masuk ikut jam hari ini')}</h3><span class="mut">${now.length ? t(`Busiest ${h2(peak)} to ${h2((peak + 1) % 24)}`, `Paling sibuk ${h2(peak)} hingga ${h2((peak + 1) % 24)}`) : t('No entries yet', 'Belum ada')}</span></div><div class="cols" role="img" aria-label="${hrs.map((n, h) => n ? h2(h) + ' ' + n : '').filter(Boolean).join(', ') || '0'}">${hrs.map((n, h) => `<div title="${h2(h)}: ${n}"><em>${n && h == peak ? n : ''}</em><i style="height:${n / hm * 100}%" class="${n && h == peak ? 'top' : ''}"></i><span>${h % 6 ? '' : h2(h)}</span></div>`).join('')}</div></section>
+  <section class="cd"><div class="ch"><h3>${t('Latest activity', 'Aktiviti terkini')}</h3><span class="lv">${t('Updated ', 'Dikemas kini ')}${tm(W.t)}</span></div>${act.map(x => `<div class="qi">${icon(x.k)}<div><b>${esc(x.n)}</b><span>${x.d ? t('In', 'Masuk') : t('Out', 'Keluar')} · ${esc(x.u)}</span></div><time>${day(x.at) == T ? tm(x.at) : dt(x.at).slice(0, 5)}</time></div>`).join('') || `<p class="mut">${t('No activity yet.', 'Belum ada aktiviti.')}</p>`}</section></div>`;
+}
 
 // ---- office
 async function loadO() { if (view != 'office') return; $('o-from').value ||= today(); $('o-to').value ||= today(); if (!O) bar(t('Loading…', 'Memuatkan…')); try { O = await api('ostate', { from: $('o-from').value, to: $('o-to').value }, 'office'); bar(''); drawO() } catch (x) { if (view == 'office') bar(why(x), t('Try again', 'Cuba lagi'), loadO) } }
 const rows = () => O.log.filter(r => hit(r, $('o-q').value) && r.at).sort((a, b) => b.at - a.at), cells = (H, a) => '<tr>' + a.map((c, i) => `<td data-l="${H[i]}">${c}</td>`).join('') + '</tr>', short = s => s ? '•••• ' + s.slice(-4) : '';
 function drawO() {
-  document.querySelectorAll('[data-tab]').forEach(e => e.hidden = e.dataset.tab != tab); if (!O) return; pbtn();
+  document.querySelectorAll('[data-tab]').forEach(e => e.hidden = e.dataset.tab != tab); drawV(); if (!O) return; pbtn();
   $('plist').innerHTML = [...O.permits].sort((a, b) => a.from.localeCompare(b.from) || a.unit.localeCompare(b.unit)).map(p => pline(p, 1)).join('');
   const H = [t('Code', 'Kod'), t('In', 'Masuk'), t('Out', 'Keluar'), t('Duration', 'Tempoh'), t('Visitor', 'Pelawat'), t('Vehicle', 'Kenderaan'), 'Unit', t('Type', 'Jenis'), 'Guard', 'Status']; $('th').innerHTML = H.map(x => `<th>${x}</th>`).join('');
-  $('log').innerHTML = rows().map(r => cells(H, [`<button data-v="${esc(r.code)}">${esc(r.code)}</button>`, dt(r.at) + ' ' + tm(r.at), r.out ? dt(r.out) + ' ' + tm(r.out) : '', r.out || r.st == 'Inside' ? dur(r) : '', esc(r.name) + '<br><span class="mut">' + esc(short(r.ic)) + '</span>', r.plate ? `<span class="plate">${esc(r.plate)}</span>` : t('On foot', 'Jalan kaki'), esc(r.unit), esc(say(TYPES, r.type)), esc(r.by), `<span class="${r.st == 'Refused' || r.st == 'Inside' && late(r) ? 'late' : ''}">${esc(r.st == 'Inside' && late(r) ? t('Overstayed', 'Lebih masa') : stat(r))}</span>`])).join('') || `<tr><td colspan="10">${t('No records for these dates.', 'Tiada rekod pada tarikh ini.')}</td></tr>`;
+  $('log').innerHTML = rows().map(r => cells(H, [`<button data-v="${esc(r.code)}">${esc(r.code)}</button>`, dt(r.at) + ' ' + tm(r.at), r.out ? dt(r.out) + ' ' + tm(r.out) : '', r.out || r.st == 'Inside' ? dur(r) : '', esc(r.name) + '<br><span class="mut">' + esc(short(r.ic)) + '</span>', r.plate ? `<span class="plate">${esc(r.plate)}</span>` : t('On foot', 'Jalan kaki'), `<span style="white-space:nowrap">${esc(r.unit)}</span>`, esc(say(TYPES, r.type)), esc(r.by), `<span class="${r.st == 'Refused' || r.st == 'Inside' && late(r) ? 'late' : ''}">${esc(r.st == 'Inside' && late(r) ? t('Overstayed', 'Lebih masa') : stat(r))}</span>`])).join('') || `<tr><td colspan="10">${t('No records for these dates.', 'Tiada rekod pada tarikh ini.')}</td></tr>`;
   const S = [t('Code', 'Kod'), 'Unit', t('Guest', 'Tetamu'), t('Stay', 'Tempoh'), t('Last movement', 'Pergerakan akhir'), 'Status']; $('sh').innerHTML = S.map(x => `<th>${x}</th>`).join('');
   $('slog').innerHTML = [...O.stays].sort((a, b) => a.unit.localeCompare(b.unit)).map(s => cells(S, [`<button data-sv="${esc(s.code)}">${esc(s.code)}</button>`, esc(s.unit), esc(s.name) + '<br><span class="mut">' + esc(short(s.ic)) + '</span>', dm(s.from) + ' – ' + dm(s.to), s.last ? dt(s.last) + ' ' + tm(s.last) : '', `<span class="${s.inside && (over(s) || dead(s)) ? 'late' : ''}">${sst(s)}</span>`])).join('') || `<tr><td colspan="6">${t('No short-stay guests.', 'Tiada tetamu short-stay.')}</td></tr>`;
   const u = {}; O.stays.forEach(s => u[s.unit] = (u[s.unit] || 0) + 1); $('ssum').textContent = Object.keys(u).length ? t('Units with short-stay guests: ', 'Unit dengan tetamu short-stay: ') + Object.entries(u).sort().map(([k, v]) => `${k} (${v})`).join(', ') : '';
