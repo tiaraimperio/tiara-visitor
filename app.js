@@ -80,7 +80,7 @@ function route() {
   for (const i of ['w-card', 'h-card']) $(i).innerHTML = cardBox(card);
   view = v; for (const s of document.querySelectorAll('main>section')) s.hidden = s.id != 'v-' + v; $('bye').hidden = v != 'office'; document.body.classList.toggle('of', v == 'office' || v == 'guard'); bar(''); scrollTo(0, 0); clearTimeout(timer);
   if ($('dlg').open) $('dlg').close();
-  if (v == 'signin') signin(); if (v == 'guard') loadG(); if (v == 'office') { loadO(); loadW() } if (v == 'walk-in') { drawW(); poll() } if (v == 'host') host(h.slice(2)); if (v == 'poster') $('pqr').innerHTML = qr(SITE);
+  if (v == 'signin') signin(); if (v == 'guard') { loadG(); setTimeout(() => { if (view == 'guard') ocrEngine().catch(() => { }) }, 4000) } if (v == 'office') { loadO(); loadW() } if (v == 'walk-in') { drawW(); poll() } if (v == 'host') host(h.slice(2)); if (v == 'poster') $('pqr').innerHTML = qr(SITE);
   if (v == 'short-stay') { $('h-from').min = plus(today(), -1); $('h-from').value ||= today(); $('h-to').min = plus(today(), 1) }
 }
 function bar(m, b, f) { $('bar').hidden = !m; $('bart').textContent = m; $('barb').hidden = !b; if (b) { $('barb').textContent = b; $('barb').onclick = f } }
@@ -201,6 +201,61 @@ async function permit(p, office) {
   const box = $('pgs'); try { const r = await api('permitFile', { id: p.id }, role); box.innerHTML = r.pages.map((x, i) => `<img class="pg" alt="${t('Permit page ', 'Muka surat permit ')}${i + 1}" src="data:image/jpeg;base64,${esc(x)}">`).join('') || `<p class="mut">${t('The file is no longer available.', 'Fail tidak lagi tersedia.')}</p>` } catch (x) { box.innerHTML = `<p class="warn">${esc(why(x))}</p>` }
 }
 
+// ---- live reading: the camera stays open and the text is read on this device, with Google as a second reader.
+// Nothing is saved: frames live in memory only.
+let ocrP = null;
+const ocrEngine = () => ocrP ||= (async () => {
+  if (!window.Tesseract) await script('lib/tess/tesseract.min.js'); const b = SITE + 'lib/tess/';
+  const w = await Tesseract.createWorker('eng', 1, { workerPath: b + 'worker.min.js', corePath: b.slice(0, -1), langPath: b.slice(0, -1), workerBlobURL: false, cacheMethod: 'write' });
+  return w;
+})().catch(e => { ocrP = null; throw e });
+const okDate = s => /^\d\d(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])/.test(s);
+function readIc(s) { for (const m of s.replace(/[OoQ]/g, '0').replace(/[Il|]/g, '1').matchAll(/(?<!\d)(\d{6})[\s.\-–—]{0,3}(\d{2})[\s.\-–—]{0,3}(\d{4})(?!\d)/g)) if (okDate(m[1])) return m[1] + '-' + m[2] + '-' + m[3]; return '' }
+function readPlate(s) {
+  const all = [], up = ' ' + s.toUpperCase().replace(/[^A-Z0-9]+/g, ' ') + ' ', num = x => x.replace(/[OQD]/g, '0').replace(/I/g, '1').replace(/Z/g, '2').replace(/S/g, '5').replace(/B/g, '8');
+  for (const m of up.matchAll(/(?= ([A-Z]{1,3}) ?([0-9][0-9OQDIZSB]{0,3}) ?([A-Z]?) )/g)) { const n = num(m[2]); if ((m[1] + n + m[3]).length >= 4 && n.length >= 2) all.push(m[1] + ' ' + n + m[3]) }
+  if (!all.length) for (const m of up.matchAll(/ ([0158]?[A-Z]{2}|[A-Z][0158][A-Z]) ?(\d{2,4}) ?([A-Z]?) /g)) all.push(m[1].replace(/8/g, 'B').replace(/0/g, 'O').replace(/1/g, 'I').replace(/5/g, 'S') + ' ' + m[2] + m[3]);
+  return all.sort((a, b) => b.length - a.length)[0] || '';
+}
+async function readLive(k) {
+  if (!G) return; const id = k == 'id', my1 = ++seq[k];
+  dlg(`<h2>${id ? t('Scan licence or IC', 'Imbas lesen atau IC') : t('Scan number plate', 'Imbas no. plat')}</h2><div class="live ${k}"><video id="lcam" playsinline muted></video><i id="lbox"></i><button id="ltor" type="button" hidden>${t('Light', 'Lampu')}</button></div><p id="lst" role="status" class="lst">${t('Opening the camera…', 'Membuka kamera…')}</p>`, [[t('Type it instead', 'Taip sahaja')]], true);
+  let on = true, stream = null; onclose = () => { on = false; stream?.getTracks().forEach(x => x.stop()) };
+  const say2 = m => { if (on) $('lst').textContent = m }, v = $('lcam');
+  try { const m = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } }); if (!on) return m.getTracks().forEach(x => x.stop()); stream = m; v.srcObject = m; await v.play() }
+  catch { if (!on) return; say2(t('The camera is not available. Allow camera access for this site, or use a photo.', 'Kamera tidak tersedia. Benarkan akses kamera untuk laman ini, atau guna gambar.')); const b = document.createElement('button'); b.className = 'b'; b.textContent = t('Use a photo', 'Guna gambar'); b.onclick = () => { $('dlg').close(); $('f-' + k).click() }; $('da').prepend(b); return }
+  const tr = stream.getVideoTracks()[0], cap = tr.getCapabilities?.() || {}; if (cap.focusMode?.includes('continuous')) tr.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => { });
+  if (cap.torch) { let lit = false; $('ltor').hidden = false; $('ltor').onclick = () => { lit = !lit; tr.applyConstraints({ advanced: [{ torch: lit }] }).catch(() => { }) } }
+  const guide = id ? t('Fill the frame with the card and hold still.', 'Penuhkan bingkai dengan kad dan jangan gerak.') : t('Fit the plate inside the frame.', 'Pastikan plat dalam bingkai.'); say2(guide);
+  // the part of the picture inside the frame; pad adds a margin round it
+  const cut = (max, pad) => { const r = v.getBoundingClientRect(), f = $('lbox').getBoundingClientRect(), W = v.videoWidth, H = v.videoHeight, s = Math.max(r.width / W, r.height / H), ox = (W * s - r.width) / 2, oy = (H * s - r.height) / 2; let x = (f.left - r.left - f.width * pad + ox) / s, y = (f.top - r.top - f.height * pad + oy) / s, w = f.width * (1 + 2 * pad) / s, h = f.height * (1 + 2 * pad) / s; x = Math.max(0, x); y = Math.max(0, y); w = Math.min(w, W - x); h = Math.min(h, H - y); const z = Math.min(max / w, 2), c = document.createElement('canvas'); c.width = Math.round(w * z); c.height = Math.round(h * z); const q = c.getContext('2d', { willReadFrequently: true }); q.drawImage(v, x, y, w, h, 0, 0, c.width, c.height); return c };
+  // grey, stretched, and turned over on every second try, as plates are white on black
+  const prep = (c, flip) => { const q = c.getContext('2d'), d = q.getImageData(0, 0, c.width, c.height), a = d.data, H = new Uint32Array(256); let e = 0, last = 0; for (let i = 0; i < a.length; i += 4) { const g = (a[i] * 77 + a[i + 1] * 150 + a[i + 2] * 29) >> 8; H[g]++; a[i] = g; if (i % (c.width * 4)) e += Math.abs(g - last); last = g } const n = a.length / 4; let lo = 0, hi = 255, k2 = 0; while ((k2 += H[lo]) < n * .02) lo++; k2 = 0; while ((k2 += H[hi]) < n * .02) hi--; const m = 255 / Math.max(30, hi - lo); for (let i = 0; i < a.length; i += 4) { let g = Math.max(0, Math.min(255, (a[i] - lo) * m)); if (flip) g = 255 - g; a[i] = a[i + 1] = a[i + 2] = g } q.putImageData(d, 0, 0); return e / n };
+  const votes = {}, vote = (x, n) => { if (x) votes[x] = (votes[x] || 0) + n }, best = () => { const e = Object.entries(votes).sort((a, b) => b[1] - a[1] || b[0].length - a[0].length); return e[0] && (!e[1] || e[0][1] > e[1][1] || e[0][0].includes(e[1][0])) ? { x: e[0][0], n: e[0][1] } : { x: '', n: 0 } };
+  let asks = 0, busy = false, sharp = null, t0 = Date.now(), lastAsk = Date.now() + (id ? -1200 : 0), nm = '', w = null;
+  const done = r => { if (!on || my1 != seq[k]) return; navigator.vibrate?.(120); $('dlg').close(); if (id) { if (r.name) $('e-name').value = r.name; if (r.ic) $('e-ic').value = r.ic } else $('e-plate').value = plate(r.plate); warnBox(); $('s-' + k).textContent = !id ? t('Read. Check it.', 'Sudah dibaca. Sila semak.') : r.name && r.ic ? t('Read. Compare with the card.', 'Sudah dibaca. Banding dengan kad.') : t('Only part was read. Complete it.', 'Sebahagian sahaja dibaca. Lengkapkan.') };
+  const ask = async () => {
+    busy = true; asks++; lastAsk = Date.now(); const c = sharp?.c || cut(1500, .06); sharp = null;
+    try {
+      const r = await Gapi('ocr', { kind: id ? 'id' : 'plate', img: await b64(await new Promise(y => c.toBlob(y, 'image/jpeg', .85))) }); if (!on) return;
+      if (!id) { vote(plate(r.plate || ''), 2); return } if (r.name) nm = r.name; if (r.ic) vote(r.ic, 2);
+      const b = best(); if (r.ic && r.name) return done(r); if (nm && b.n >= 2) return done({ name: nm, ic: b.x }); if (b.n >= 4 && asks >= 2) return done({ name: nm, ic: b.x });
+    } catch (x) { if (x.code == 'auth') return; await new Promise(y => setTimeout(y, 1500)) } finally { busy = false; lastAsk = Date.now() }
+  };
+  ocrEngine().then(e => w = e).catch(() => { });
+  for (let i = 0; on; i++) {
+    if (!v.videoWidth || document.hidden) { await new Promise(y => setTimeout(y, 150)); continue }
+    let c = cut(id ? 1000 : 640, id ? 0 : .02); const deg = [0, 0, 0, 0, 6, 6, -6, -6][i % 8]; if (!id && deg) { const c2 = document.createElement('canvas'), q = c2.getContext('2d', { willReadFrequently: true }); c2.width = c.width; c2.height = c.height; q.fillStyle = '#777'; q.fillRect(0, 0, c.width, c.height); q.translate(c.width / 2, c.height / 2); q.rotate(deg * Math.PI / 180); q.drawImage(c, -c.width / 2, -c.height / 2); c = c2 } const e = prep(c, !id && i % 2 == 0); if (!sharp || e > sharp.e || Date.now() - sharp.t > 2500) sharp = { e, t: Date.now(), c: cut(1500, .06) };
+    if (w) try { if (w.kind != k) { await w.setParameters({ tessedit_pageseg_mode: id ? '6' : '11', tessedit_char_whitelist: id ? '' : 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789' }); w.kind = k } const { data } = await w.recognize(c); if (!on) return; const txt = id ? data.text : data.words.filter(x => x.bbox.x0 > 4 && x.bbox.x1 < c.width - 4).map(x => x.text).join(' '); vote(id ? readIc(txt) : readPlate(txt), 1) } catch { await new Promise(y => setTimeout(y, 300)) } else await new Promise(y => setTimeout(y, 200));
+    const b = best(); if (b.x) say2((id ? t('IC found: ', 'IC dijumpai: ') : t('Plate found: ', 'Plat dijumpai: ')) + b.x + (id ? t('. Reading the name…', '. Membaca nama…') : ''));
+    if (!id && b.n >= 5) return done({ plate: b.x });
+    const gap = id ? b.n >= 2 && !asks ? 0 : 2000 : 2500; if (!busy && asks < 6 && Date.now() - lastAsk > gap) ask();
+    if (id && b.n >= 6 && !busy && asks >= 3) return done({ name: nm, ic: b.x });
+    if (!b.x && Date.now() - t0 > 14000) say2(id ? t('Not clear yet. Avoid glare and move closer, or type it.', 'Belum jelas. Elak silau dan rapatkan, atau taip.') : t('Not clear yet. Move closer, or type it.', 'Belum jelas. Rapatkan lagi, atau taip.'));
+    await new Promise(y => setTimeout(y, 60));
+  }
+}
+
 // live QR scan
 const script = src => new Promise((y, n) => { const e = document.createElement('script'); e.src = src; e.onload = y; e.onerror = () => n(fail('net')); document.head.append(e) });
 $('scan').onclick = async () => {
@@ -226,6 +281,7 @@ document.addEventListener('click', e => {
   if (d.out) leave(G.inside.find(x => x.code == d.out)); if (d.g) stay(G.stays.find(x => x.code == d.g));
   if (d.p) { const of = view == 'office'; permit((of ? O : G).permits.find(x => x.id == d.p), of) }
   if (d.q) take(G.queue.find(x => x.key == d.q));
+  if (d.live) readLive(d.live);
   if (d.go) { if (d.go == 'scan') $('scan').click(); else (d.go == 'wait' ? $('wq') : $('s-' + d.go)).scrollIntoView({ block: 'start' }) }
   if (d.pg) pairFor(b, d.pg);
   if (d.t) { tab = d.t; lang(); drawO(); loadO(); loadW() } if (d.day) { $('o-from').value = $('o-to').value = d.day; tab = 'log'; lang(); drawO(); loadO(); scrollTo(0, 0) } if (d.v) show(O.log.find(x => x.code == d.v)); if (d.sv) ostay(O.stays.find(x => x.code == d.sv));
