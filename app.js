@@ -4,7 +4,7 @@ const $ = i => document.getElementById(i), esc = s => String(s ?? '').replace(/[
 const store = { get(k) { try { return localStorage.getItem('tv_' + k) } catch { return null } }, set(k, v) { try { v == null ? localStorage.removeItem('tv_' + k) : localStorage.setItem('tv_' + k, v) } catch { } } };
 let L = store.get('lang') || 'en', view = '', mode = 'car', G = null, O = null, lastG = 0, wait = null, tab = 'over', W = null, timer = 0, failed = false;
 const t = (e, b) => L == 'bm' ? b : e;
-const SITE = location.origin + location.pathname.replace(/index\.html$/, '');
+const SITE = location.origin + location.pathname.replace(/(index|office)\.html$/, ''), OFFICE = /office\.html$/.test(location.pathname); // office.html is the same app with its own home-screen icon
 const TYPES = [['Visitor / family', 'Pelawat / keluarga'], ['Delivery', 'Penghantaran'], ['E-hailing', 'E-hailing'], ['Home services', 'Servis rumah'], ['Contractor', 'Kontraktor'], ['Mover', 'Pemindah'], ['Others', 'Lain-lain'], ['Short-stay guest', 'Tetamu short-stay']];
 const BAYS = [['Visitor parking', 'Parkir pelawat'], ['Motorcycle parking', 'Parkir motosikal'], ['Drop-off only', 'Turun / hantar sahaja'], ['Loading area', 'Kawasan memunggah']];
 const say = (P, v) => { const p = P.find(x => x[0] == v); return p ? t(...p) : v };
@@ -79,7 +79,7 @@ function paint() { if (view == 'guard' && G) drawG(); if (view == 'office' && O)
 
 // ---- which screen
 function route() {
-  const h = location.hash.slice(1); let v = ['walk-in', 'short-stay', 'guard', 'office', 'poster'].includes(h) ? h : h.startsWith('h-') ? 'host' : 'walk-in';
+  const h = location.hash.slice(1) || (OFFICE ? 'office' : ''); if (OFFICE != (h == 'office')) return location.replace(OFFICE ? './#' + h : 'office.html#office'); let v = ['walk-in', 'short-stay', 'guard', 'office', 'poster'].includes(h) ? h : h.startsWith('h-') ? 'host' : 'walk-in';
   if (v == 'guard' && !store.get('guard') && !store.get('office') || v == 'office' && !store.get('office')) { signin.role = v; v = 'signin' }
   view = v; for (const s of document.querySelectorAll('main>section')) s.hidden = s.id != 'v-' + v; $('bye').hidden = v != 'office'; document.body.classList.toggle('of', v == 'office' || v == 'guard'); bar(''); scrollTo(0, 0); clearTimeout(timer);
   if ($('dlg').open) $('dlg').close();
