@@ -71,7 +71,7 @@ body{background:var(--page)}.of{padding-left:232px}.of header{background:none;co
 .gi{grid-template-columns:40px minmax(0,1fr) auto;gap:4px 12px}.cd>.item:first-of-type,#inside>.item:first-child,#stg>.item:first-child,#pt>.item:first-child{border-top:0}.gi .b{padding-inline:14px}
 #gn button{position:relative}#gn i{margin-left:auto;font:800 14px/1 Figtree,sans-serif;background:var(--gold);color:#241030;border-radius:9px;padding:4px 8px;min-width:24px;text-align:center}#gn .sc svg{color:var(--gold)}
 .of input:not([type=checkbox],[type=file]),.of select{background:var(--cd)}
-@media(max-width:900px){#gn{grid-template-columns:repeat(6,minmax(0,1fr))}#gn i{position:absolute;top:2px;right:calc(50% - 25px);padding:3px 6px;font-size:12px;min-width:20px}.of #duty .wrap{padding-block:14px 0}#scan{flex:1 1 150px}}
+@media(max-width:900px){#gn{grid-template-columns:repeat(7,minmax(0,1fr))}#gn i{position:absolute;top:2px;right:calc(50% - 25px);padding:3px 6px;font-size:12px;min-width:20px}.of #duty .wrap{padding-block:14px 0}#scan{flex:1 1 150px}}
 @media(max-width:480px){.gi{grid-template-columns:40px minmax(0,1fr)}.gi>.b,.gi>.row{grid-column:2;justify-self:start}}
 @media print{body{background:#fff}}
 
@@ -87,3 +87,5 @@ button.shot{border:0;width:100%;font:inherit;font-weight:800}
 .tip{display:flex;gap:13px;align-items:center}.tip i{flex:none;width:46px;height:46px;border-radius:9px;background:#fff;color:#241030;font:700 26px/46px Figtree,sans-serif;text-align:center}.tip b{display:block;font-size:20px;line-height:1.25}.tip span{display:block;font-size:15px;line-height:1.35;margin-top:2px}.advq{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin:0 0 14px;font-size:16px}
 #luse{width:100%;margin-top:12px;font-size:20px;min-height:56px}#luse[hidden]{display:none}
 .aus{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:10px}.aus>div{background:var(--soft);border-radius:12px;padding:14px 16px}.aus b{display:block;font:800 34px/1 Figtree,sans-serif}.aus span{display:block;font-weight:700;margin-top:6px}.aus small{font-size:14px}
+.hq{display:grid;grid-template-columns:1fr 1fr;gap:8px}.hq .b{padding-inline:8px}
+#s-hist input,#s-hist select{min-width:0}
