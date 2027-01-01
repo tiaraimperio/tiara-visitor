@@ -1,6 +1,6 @@
 'use strict';
 // A phone can hold an older page for some minutes after an update. Never run on a page of another version: fetch the right one.
-const VER = '20270101-2117';
+const VER = '20270101-2143';
 if (document.querySelector('meta[name=ver]')?.content != VER && !location.search.includes('u=' + VER)) { location.replace(location.pathname + '?u=' + VER + location.hash); throw Error('updating') }
 {
 const $ = i => document.getElementById(i), esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -66,7 +66,7 @@ function bad(el, box, m) { $(box).hidden = false; $(box).textContent = m; if (el
 const qr = s => { const q = qrcode(0, 'M'); q.addData(s); q.make(); return q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }) };
 let onclose = null;
 function dlg(html, btns, wide) { onclose?.(); onclose = null; $('dlg').className = wide ? 'wide' : ''; $('db').innerHTML = html; $('da').replaceChildren(...btns.map(([l, f, c]) => { const b = document.createElement('button'); b.className = 'b ' + (c || ''); b.textContent = l; b.onclick = async () => { if (!f) return $('dlg').close(); const e = $('db').querySelector('.dlgerr'); e?.remove(); try { if (await hold([b, ...[...$('da').children].filter(x => x != b)], f) !== false) $('dlg').close() } catch (x) { const p = document.createElement('p'); p.className = 'warn dlgerr'; p.setAttribute('role', 'alert'); p.textContent = why(x); $('db').append(p) } }; return b })); if (!$('dlg').open) $('dlg').showModal() }
-$('dlg').addEventListener('close', () => { onclose?.(); onclose = null; if (view == 'guard' && G) needGuard() });
+$('dlg').addEventListener('close', () => { onclose?.(); onclose = null; if (view == 'guard' && G) { if (held) { if (held.acts == acts) { G = held.r; drawG() } else G.c = ''; held = null } needGuard() } });
 const rowsDl = f => '<dl>' + f.map(x => `<dt>${x[0]}</dt><dd>${esc(x[1])}</dd>`).join('') + '</dl>';
 
 // ---- language
@@ -149,14 +149,28 @@ async function host(key) {
 
 // ---- guard post
 const by = () => { try { return JSON.parse(store.get('duty')) || {} } catch { return {} } };
-async function loadG(quiet) {
+let fullG = 0, acts = 0, held = null; // acts: saves made on this phone; held: a newer list kept aside while a record is open
+// every 4 seconds: has anything changed? The lists come only when it has, or once a minute to be sure.
+async function loadG(beat) {
   clearTimeout(timer); if (view != 'guard') return;
-  if (!document.hidden) try { G = await api('gstate', {}, store.get('guard') ? 'guard' : 'office'); lastG = Date.now(); failed = false; bar(''); if (view == 'guard') { drawG(); needGuard() } } catch (x) { if (view != 'guard') return; failed = true; bar(lastG ? t('Not updated since ', 'Tidak dikemas kini sejak ') + tm(lastG) + '. ' + why(x) : why(x), t('Try again', 'Cuba lagi'), () => loadG()) }
-  if (view == 'guard') { clearTimeout(timer); timer = setTimeout(loadG, failed ? 8000 : 20000) }
+  if (!document.hidden) try { const quick = beat === true && G?.c && Date.now() - fullG < 60000, was = acts, r = await api(quick ? 'beat' : 'gstate', quick ? { c: G.c } : {}, store.get('guard') ? 'guard' : 'office'); lastG = Date.now(); if (failed) bar(''); failed = false; if (r.same) $('fresh').textContent = t('Updated ', 'Dikemas kini ') + tm(lastG); else if (was != acts) { if (G) G.c = ''; else G = r } else if ($('dlg').open && G && beat === true) { held = { r, acts }; G.c = r.c; G.queue = r.queue; fullG = lastG; ring() } else { G = r; held = null; fullG = lastG; bar(''); if (view == 'guard') { drawG(); needGuard(); ring() } } } catch (x) { if (view != 'guard') return; failed = true; bar(lastG ? t('Not updated since ', 'Tidak dikemas kini sejak ') + tm(lastG) + '. ' + why(x) : why(x), t('Try again', 'Cuba lagi'), () => loadG()) }
+  if (view == 'guard') { clearTimeout(timer); timer = setTimeout(() => loadG(true), failed ? 8000 : 4000) }
 }
+// someone registered by QR: say so wherever the guard is on the screen. What is typed in New entry stays.
+const rung = new Set; let snd = null;
+addEventListener('pointerdown', () => { try { snd ||= new AudioContext; if (snd.state == 'suspended') snd.resume() } catch { } });
+function ring() {
+  const N = G.queue.filter(w => !rung.has(w.key)); G.queue.forEach(w => rung.add(w.key));
+  if (N.length) {
+    navigator.vibrate?.([200, 100, 200]); try { if (snd?.state == 'running') [0, .22].forEach((d, i) => { const o = snd.createOscillator(), g = snd.createGain(); o.frequency.value = i ? 1180 : 880; g.gain.setValueAtTime(.25, snd.currentTime + d); g.gain.exponentialRampToValueAtTime(.001, snd.currentTime + d + .2); o.connect(g).connect(snd.destination); o.start(snd.currentTime + d); o.stop(snd.currentTime + d + .2) }) } catch { }
+    const w = N[N.length - 1]; $('ring').dataset.k = w.key; $('ringt').innerHTML = `<b>${t('New visitor waiting', 'Pelawat baharu menunggu')}</b><br>Q${esc(w.no)} · ${esc(w.unit)} · ${esc(w.name)}`; $('ringb').textContent = t('Show', 'Tunjuk'); $('ring').hidden = false;
+  }
+  if (!G.queue.some(w => w.key == $('ring').dataset.k)) $('ring').hidden = true;
+}
+$('ringb').onclick = () => { $('ring').hidden = true; $('wq').scrollIntoView({ block: 'start' }) };
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (view == 'guard') loadG(); if (view == 'walk-in') poll(); if (view == 'office' && !$('dlg').open) { loadO(); loadW() } update() } });
 const Gapi = (a, d) => api(a, { ...d, by: by().name }, store.get('guard') ? 'guard' : 'office');
-async function act(a, d) { try { return await Gapi(a, d) } catch (x) { if (x.code == 'gone') loadG(); throw x } }
+async function act(a, d) { try { acts++; const r = await Gapi(a, d); acts++; return r } catch (x) { if (x.code == 'gone') loadG(); throw x } }
 const hello = g => { const n = G.inside.length + insideN(G.stays); if (!n) return false; dlg(`<h2>${t('Hello ', 'Hai ')}${esc(g)}</h2><p>${t(`${n} visitors are still recorded as inside.`, `${n} pelawat masih direkod di dalam.`)} ${G.inside.filter(late).length ? t('Check the ones in red first.', 'Semak yang merah dahulu.') : ''}</p>`, [[t('OK', 'OK'), null, 'p']]); return true };
 const duty = g => { store.set('duty', JSON.stringify({ name: g, shift: shift() })); drawG() };
 function needGuard() { if ($('dlg').open) return; if (G.me) { const d = by(); if (d.name != G.me || d.shift != shift()) { duty(G.me); hello(G.me) } } else if (by().shift != shift()) swap(true) }
@@ -215,7 +229,7 @@ const visiting = () => { $('e-type').value = TYPES[0][0]; $('e-night').value = '
 $('e-type').addEventListener('change', () => stayQ('type')); $('e-night').addEventListener('change', () => stayQ('night')); $('e-stay').addEventListener('change', () => stayQ('stay'));
 function clear() { $('ef').reset(); setTimeout(stayQ); wait = null; $('err').hidden = true; for (const k of ['id', 'pl']) { seq[k]++; $('s-' + k).textContent = '' } $('pic-pl').innerHTML = picPl }
 const form = () => ({ key: wait || undefined, name: $('e-name').value.trim(), ic: ic($('e-ic').value), plate: mode == 'car' ? $('e-plate').value : '', unit: unit($('e-unit').value), tel: $('e-tel').value.trim(), type: $('e-type').value, bay: mode == 'car' ? $('e-bay').value : '', mail: $('e-mail').value.trim(), night: !!$('e-night').value, stay: $('e-stay').value, rem: $('e-rem').value.trim() });
-function take(w) { clear(); mode = w.plate ? 'car' : 'walk'; wait = w.key; $('e-plate').value = plate(w.plate || ''); $('e-name').value = w.name; $('e-ic').value = w.ic; $('e-tel').value = w.tel; $('e-mail').value = w.mail || ''; $('e-unit').value = w.unit; $('e-type').value = w.type; $('e-night').value = w.stay ? '1' : ''; $('e-stay').value = w.stay || ''; drawG(); setTimeout(stayQ); $('s-id').textContent = t('From QR. Compare with the IC.', 'Dari QR. Banding dengan IC.'); $('gd').scrollIntoView() }
+function take(w) { $('ring').hidden = true; clear(); mode = w.plate ? 'car' : 'walk'; wait = w.key; $('e-plate').value = plate(w.plate || ''); $('e-name').value = w.name; $('e-ic').value = w.ic; $('e-tel').value = w.tel; $('e-mail').value = w.mail || ''; $('e-unit').value = w.unit; $('e-type').value = w.type; $('e-night').value = w.stay ? '1' : ''; $('e-stay').value = w.stay || ''; drawG(); setTimeout(stayQ); $('s-id').textContent = t('From QR. Compare with the IC.', 'Dari QR. Banding dengan IC.'); $('gd').scrollIntoView() }
 async function enter(d) { const r = await act('enter', d); if (r.v.st == 'Inside') G.inside.push(r.v); G.queue = G.queue.filter(q => q.key != d.key); clear(); drawG(); show(r.v, true, r) }
 $('ef').onsubmit = async e => { e.preventDefault(); $('err').hidden = true; const d = form(); if (!d.name) return bad('e-name', 'err', t('Enter the visitor’s name.', 'Isi nama pelawat.')); if (!okIc(d.ic)) return bad('e-ic', 'err', t(...MSG.ic)); if (mode == 'car' && !flat(d.plate)) return bad('e-plate', 'err', t('Enter the vehicle number.', 'Isi no. plat.')); if (!okUnit(d.unit)) return bad('e-unit', 'err', t('Enter the unit like A-08-07.', 'Isi unit seperti A-08-07.')); if (!$('l-stay').hidden && !d.stay) return bad('e-stay', 'err', t('Ask why they are staying the night.', 'Tanya kenapa mereka bermalam.')); if (!$('e-ok').checked) return bad('e-ok', 'err', t('Confirm with the resident first.', 'Sahkan dengan penghuni dahulu.')); if (d.mail && !isMail(d.mail)) return bad('e-mail', 'err', t(...MSG.mail)); if (mode == 'car' && G.passes) return givePass(d); try { await hold([e.submitter, $('refuse')], () => enter(d)) } catch (x) { bad({ unit: 'e-unit', ic: 'e-ic', name: 'e-name', mail: 'e-mail' }[x.code], 'err', why(x)) } };
 $('refuse').onclick = () => { const d = form(); if (!d.name && !flat(d.plate)) return bad('e-name', 'err', t('Enter a name or plate first.', 'Isi nama atau plat dahulu.')); dlg(`<h2>${t('Why is entry refused?', 'Kenapa ditolak?')}</h2><label><b>${t('Reason', 'Sebab')}</b><select id="why">${[['Resident not reachable', 'Penghuni tidak dapat dihubungi'], ['Resident did not agree', 'Penghuni tidak benarkan'], ['Would not show ID', 'Enggan tunjuk IC'], ['On watch list', 'Dalam senarai perhatian'], ['Other', 'Lain-lain']].map(x => `<option value="${x[0]}">${t(...x)}</option>`).join('')}</select></label>`, [[t('Refuse entry', 'Tolak kemasukan'), async () => { await enter({ ...d, refuse: true, rem: [$('why').value, d.rem].filter(Boolean).join('. ') }); return false }, 'r'], [t('Cancel', 'Batal')]]) };

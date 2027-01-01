@@ -89,3 +89,4 @@ button.shot{border:0;width:100%;font:inherit;font-weight:800}
 .aus{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:10px}.aus>div{background:var(--soft);border-radius:12px;padding:14px 16px}.aus b{display:block;font:800 34px/1 Figtree,sans-serif}.aus span{display:block;font-weight:700;margin-top:6px}.aus small{font-size:14px}
 .hq{display:grid;grid-template-columns:1fr 1fr;gap:8px}.hq .b{padding-inline:8px}
 #s-hist input,#s-hist select{min-width:0}
+#ring{position:fixed;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:7;display:flex;gap:12px;align-items:center;justify-content:space-between;background:#f0bf39;color:#241030;border-radius:12px;padding:12px 14px;box-shadow:0 6px 24px #0006}#ring[hidden]{display:none}#ring .b{flex:none}@media(min-width:901px){#ring{left:auto;right:24px;bottom:24px;width:420px}}
