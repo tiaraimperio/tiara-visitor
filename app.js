@@ -1,3 +1,6 @@
+// A phone can hold an older page for some minutes after an update. Never run on a page of another version: fetch the right one.
+const VER = '20270101-2101';
+if (document.querySelector('meta[name=ver]')?.content != VER && !location.search.includes('u=' + VER)) { location.replace(location.pathname + '?u=' + VER + location.hash); throw Error('updating') }
 'use strict';
 {
 const $ = i => document.getElementById(i), esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -43,7 +46,7 @@ const why = x => {
 const fail = (code, d) => Object.assign(new Error(code), { code, d });
 async function api(a, d = {}, role) {
   if (!window.API_URL) throw fail('off');
-  const body = JSON.stringify({ ...d, a, t: role ? store.get(role) : undefined, rid: crypto.randomUUID() });
+  const body = JSON.stringify({ ...d, a, ver: role ? VER : undefined, t: role ? store.get(role) : undefined, rid: crypto.randomUUID() });
   for (let i = 0; ; i++) {
     let r;
     try {
@@ -483,6 +486,8 @@ function drawV() {
 // ---- office
 async function loadO() { if (view != 'office') return; $('o-from').value ||= today(); $('o-to').value ||= today(); if (!O) bar(t('Loading…', 'Memuatkan…')); try { O = await api('ostate', { from: $('o-from').value, to: $('o-to').value }, 'office'); bar(''); drawO() } catch (x) { if (view == 'office') bar(why(x), t('Try again', 'Cuba lagi'), loadO) } }
 const rows = () => O.log.filter(r => hit(r, $('o-q').value) && r.at).sort((a, b) => b.at - a.at), cells = (H, a) => '<tr>' + a.map((c, i) => `<td data-l="${H[i]}">${c}</td>`).join('') + '</tr>', short = s => s ? '•••• ' + s.slice(-4) : '';
+// which version of the app a guard phone last used
+const devV = d => `<b style="color:var(--${d.v == VER ? 'ok' : 'bad'})">${d.v == VER ? t('Up to date', 'Versi terkini') : t('Not updated yet', 'Belum dikemas kini')}</b> · ${t('last seen ', 'kali terakhir ')}${dt(d.seen)} ${tm(d.seen)}`;
 function drawO() {
   document.querySelectorAll('[data-tab]').forEach(e => e.hidden = e.dataset.tab != tab); drawV(); if (!O) return; pbtn();
   $('plist').innerHTML = [...O.permits].sort((a, b) => a.from.localeCompare(b.from) || a.unit.localeCompare(b.unit)).map(p => pline(p, 1)).join('');
@@ -499,7 +504,7 @@ function drawO() {
   const PS = { Free: [t('At the guard house', 'Di pos guard'), 'lo'], Out: [t('With visitor', 'Pada pelawat'), 'md'], Missing: [t('Not returned', 'Belum dipulangkan'), 'hi'], Cancelled: [t('Cancelled', 'Dibatalkan'), ''] }, HP = [t('Pass', 'Pas'), 'Status', t('Visitor', 'Pelawat'), 'Unit', t('Vehicle', 'Kenderaan'), t('Given', 'Diberi'), ''];
   $('pth').innerHTML = HP.map(x => `<th>${x}</th>`).join(''); $('ptb').innerHTML = [...(O.passes || [])].sort((a, b) => 'VCS'.indexOf(a.type) - 'VCS'.indexOf(b.type) || a.no.localeCompare(b.no)).map(p => cells(HP, [`<b class="pn p${p.type}">${esc(p.no)}</b>`, `<em class="tg ${PS[p.st]?.[1] || ''}">${PS[p.st]?.[0] || esc(p.st)}</em>`, esc(p.name), esc(p.unit), p.plate ? `<span class="plate">${esc(p.plate)}</span>` : '', p.at ? dt(p.at) + ' ' + tm(p.at) : '', `<button data-po="${esc(p.no)}">${p.st == 'Cancelled' ? t('Use again', 'Guna semula') : t('Cancel pass', 'Batalkan')}</button>`])).join('') || `<tr><td colspan="7">${t('No passes yet.', 'Belum ada pas.')}</td></tr>`;
   $('hl').innerHTML = O.hosts.map(h => li(h.unit, [h.name, h.mail].filter(Boolean).join(' · '), 'hd', h.unit)).join(''); $('o-listed').checked = O.listed; $('wll').innerHTML = O.watch.map((w, i) => li(w.k, w.m, 'w', i)).join('');
-  $('gl').innerHTML = ['Day', 'Night'].map(s => `<h3 style="margin:20px 0 6px">${s == 'Day' ? t('Day shift, 7am–7pm', 'Shift siang, 7am–7pm') : t('Night shift, 7pm–7am', 'Shift malam, 7pm–7am')}</h3>` + O.guards.map((g, i) => g.s != s ? '' : `<div class="item"><div><b>${esc(g.n)}</b><br><span class="mut">${O.devices.some(d => d.own && d.name == g.n) ? t('Phone connected', 'Telefon sudah disambung') : t('No phone connected', 'Telefon belum disambung')}</span></div><div class="row"><button class="b" data-pg="${esc(g.n)}">${t('Connect phone', 'Sambung telefon')}</button><button class="b r" data-gn="${i}">${t('Remove', 'Buang')}</button></div></div>`).join('')).join(''); $('dl').innerHTML = O.devices.map(d => li(d.name, t('last seen ', 'kali terakhir ') + dt(d.seen) + ' ' + tm(d.seen), 'dev', d.id)).join('') || `<p class="mut">${t('No tablet connected yet.', 'Belum ada tablet disambung.')}</p>`; $('quota').textContent = t('Emails left today: ', 'Baki email hari ini: ') + O.quota;
+  $('gl').innerHTML = ['Day', 'Night'].map(s => `<h3 style="margin:20px 0 6px">${s == 'Day' ? t('Day shift, 7am–7pm', 'Shift siang, 7am–7pm') : t('Night shift, 7pm–7am', 'Shift malam, 7pm–7am')}</h3>` + O.guards.map((g, i) => g.s != s ? '' : `<div class="item"><div><b>${esc(g.n)}</b><br><span class="mut">${O.devices.filter(d => d.own && d.name == g.n).map(d => devV(d)).join('<br>') || t('No phone connected', 'Telefon belum disambung')}</span></div><div class="row"><button class="b" data-pg="${esc(g.n)}">${t('Connect phone', 'Sambung telefon')}</button><button class="b r" data-gn="${i}">${t('Remove', 'Buang')}</button></div></div>`).join('')).join(''); $('dl').innerHTML = O.devices.map(d => li(d.name, `${d.v == VER ? t('Up to date', 'Versi terkini') : t('Not updated yet', 'Belum dikemas kini')} · ` + t('last seen ', 'kali terakhir ') + dt(d.seen) + ' ' + tm(d.seen), 'dev', d.id)).join('') || `<p class="mut">${t('No tablet connected yet.', 'Belum ada tablet disambung.')}</p>`; $('quota').textContent = t('Emails left today: ', 'Baki email hari ini: ') + O.quota;
 }
 function ostay(s) { dlg(`<h2>${t('Short-stay pass', 'Pas short-stay')} ${esc(s.code)}</h2>` + rowsDl([['Unit', s.unit], ...(s.cards?.length ? [[t('Car passes', 'Pas kereta'), s.cards.join(', ')]] : []), [t('Guest', 'Tetamu'), s.name], [t('People', 'Bilangan orang'), String(s.n)], [t('NRIC / passport', 'IC / pasport'), s.ic], ['Email', s.mail], [t('Vehicle', 'Kenderaan'), s.plate || '—'], ['Booking ID', s.book || '—'], [t('Stay', 'Tempoh'), dm(s.from) + ' – ' + dm(s.to)], ['Status', sst(s)]]), [[t('Close', 'Tutup'), null, 'p'], ...(dead(s) || over(s) ? [] : [[t('Cancel this pass', 'Batalkan pas ini'), async () => { await api('stayCancel', { code: s.code }, 'office'); await loadO() }, 'r']])]) }
 $('o-from').onchange = $('o-to').onchange = () => { if ($('o-from').value && $('o-to').value) loadO() }; $('o-q').oninput = () => O && drawO();
@@ -530,7 +535,7 @@ $('pf').onsubmit = async e => {
 };
 
 // ---- new version check
-const VER = document.querySelector('meta[name=ver]').content; let newer = false;
+let newer = false;
 async function update() { if (newer) return reload(); try { const h = await (await fetch('index.html?' + Date.now(), { cache: 'no-store' })).text(), m = h.match(/name="ver" content="([^"]+)"/); if (m && m[1] != VER) { newer = true; reload() } } catch { } }
 function reload() { const typing = [...document.querySelectorAll('main>section:not([hidden]) form input:not([type=checkbox],[type=date])')].some(i => i.value) || $('dlg').open; if (typing) bar(t('A new version is ready.', 'Versi baru sudah sedia.'), t('Update now', 'Kemas kini'), () => location.reload()); else location.reload() }
 setInterval(update, 6e5);
