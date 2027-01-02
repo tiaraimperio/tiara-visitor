@@ -1,6 +1,6 @@
 'use strict';
 // A phone can hold an older page for some minutes after an update. Never run on a page of another version: fetch the right one.
-const VER = '20270102-1019';
+const VER = '20270102-1100';
 if (document.querySelector('meta[name=ver]')?.content != VER && !location.search.includes('u=' + VER)) { location.replace(location.pathname + '?u=' + VER + location.hash); throw Error('updating') }
 {
 const $ = i => document.getElementById(i), esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -360,12 +360,14 @@ function drawA() {
 let M3 = null, M3w = null, sel3 = ''; const C3 = { C: '#dc2626', S: '#e0a100', I: '#0d8a72' }, on3 = { C: true, S: true, I: false };
 async function open3() {
   if (M3) return M3.wake(), draw3(); if (M3w) return M3w; $('b3i').textContent = t('Loading the 3D model…', 'Memuatkan model 3D…');
-  M3w = (async () => { try { await script('lib/b3-three.js'); await script('lib/b3-orbit.js'); await script('lib/b3-view.js?v=' + VER); M3 = B3($('b3c')); M3.onpick(id => info3(id)); M3.level(''); M3.wake(); draw3(); info3('') } catch (x) { console.error(x); $('b3i').textContent = t('The 3D model could not open. Check the internet, or this device does not support 3D.', 'Model 3D tidak dapat dibuka. Semak internet, atau peranti ini tidak menyokong 3D.') } M3w = null })();
+  M3w = (async () => { try { await script('lib/b3-three.js'); await script('lib/b3-orbit.js'); await script('lib/b3-view.js?v=' + VER); M3 = B3($('b3c')); M3.onpick(id => info3(id)); M3.onitem(i => infoL(i)); M3.level(''); M3.wake(); draw3(); info3('') } catch (x) { console.error(x); $('b3i').textContent = t('The 3D model could not open. Check the internet, or this device does not support 3D.', 'Model 3D tidak dapat dibuka. Semak internet, atau peranti ini tidak menyokong 3D.') } M3w = null })();
   return M3w;
 }
 const in3 = () => { const m = {}; if (O) { O.log.filter(r => r.st == 'Inside').forEach(r => (m[r.unit] = m[r.unit] || []).push(r.name)); O.stays.filter(s => s.inside).forEach(s => (m[s.unit] = m[s.unit] || []).push(s.name + (s.n > 1 ? ' (' + (s.in || s.n) + ')' : ''))) } return m };
 function draw3() {
   if (view != 'office' || tab != 'view3d' || !M3) return;
+  $('b3m').innerHTML = LAY3.map(x => `<button type="button" class="b" data-l3="${x[0]}" aria-pressed="${x[0] == L3}">${t(x[1], x[2])}</button>`).join('');
+  $('b3q').placeholder = L3 == 'unit' ? 'A-20-06' : t('Search', 'Cari'); if (L3 != 'unit') return drawL3(); $('b3x').hidden = true;
   const I = in3(), A = AU || [], n = k => k == 'I' ? Object.keys(I).length : A.filter(u => u.st == k).length, c = {};
   if (on3.I) Object.keys(I).forEach(u => c[u] = C3.I); ['S', 'C'].forEach(k => on3[k] && A.filter(u => u.st == k).forEach(u => c[u.unit] = C3[k]));
   const key = JSON.stringify(c); if (key != draw3.k) { draw3.k = key; M3.paint(c, A.filter(u => on3[u.st] && c[u.unit]).map(u => u.unit)) }
@@ -375,14 +377,57 @@ function draw3() {
   const out = Object.keys(c).filter(u => !M3.has(u)).sort(); $('b3o').textContent = out.length ? t('Not in the model (level 5): ', 'Tiada dalam model (tingkat 5): ') + out.join(', ') : '';
   info3(sel3);
 }
+// ---- other layers of the model. Their data comes from Google after sign-in and is never in this public code.
+const LAY3 = [['unit', 'Units', 'Unit'], ['clock', 'Clocking', 'Clocking'], ['fire', 'Fire alarm', 'Penggera api'], ['card', 'Access card', 'Kad akses'], ['cctv', 'CCTV', 'CCTV']];
+const LV3 = ['LG', 'G', 'M', 'P1', 'P2', 'P3', 'P4', 'L5', ...Array.from({ length: 27 }, (_, i) => 'L' + (i + 6)), 'Roof A', 'Roof B', 'C1', 'C2', 'C3', 'C4'];
+const lvn = l => l == 'LG' ? t('Block C, lower ground', 'Blok C, LG') : l == 'G' ? t('Ground', 'Aras bawah') : l[0] == 'C' ? t('Block C, floor ', 'Blok C, tingkat ') + l[1] : l[0] == 'R' ? t('Roof, Block ', 'Bumbung, Blok ') + l[5] : l[0] == 'L' ? t('Level ', 'Tingkat ') + l.slice(1) + (l == 'L14' ? ' (13A)' : l == 'L24' ? ' (23A)' : '') : t('Level ', 'Aras ') + l;
+let L3 = 'unit', D3 = null, I3 = {}, off3 = {}, bad3 = false, vis3 = [];
+const CAT3 = {
+  clock: [['A', 'Block A', 'Blok A', '#c2410c'], ['B', 'Block B', 'Blok B', '#1d4ed8'], ['R', 'Rooftop', 'Bumbung', '#7e22ce'], ['F', 'Level 5', 'Tingkat 5', '#0f766e'], ['P', 'Level M–P4', 'Aras M–P4', '#a16207'], ['G', 'Ground', 'Aras bawah', '#be123c']],
+  fire: [['bg', 'Breakglass', 'Breakglass', '#d97706', /^Breakglass/], ['sd', 'Smoke / heat', 'Asap / haba', '#dc2626', /Detector/], ['ab', 'Alarm bell', 'Loceng', '#9333ea', /^Alarm/], ['ic', 'Intercom', 'Interkom', '#2563eb', /^Fireman/], ['wt', 'Pumps / water', 'Pam / air', '#0d9488', /Pump|Flow|Valve|Water/], ['ot', 'Other', 'Lain-lain', '#64748b', /./]],
+  card: [['s', 'Staircase', 'Tangga', '#0f766e'], ['l', 'Lift lobby', 'Lobi lif', '#7e22ce'], ['g', 'Barrier gate', 'Palang', '#c2410c']],
+  cctv: [['b', 'Driveway and gates', 'Jalan dan palang', '#2563eb'], ['d', 'Stairs and lobby', 'Tangga dan lobi', '#7e22ce'], ['l', 'Inside lifts', 'Dalam lif', '#c2410c']] };
+function items3(k) {
+  const C = CAT3[k], col = x => C.find(c => c[0] == x)[3];
+  if (k == 'clock') return D3.clock.map(x => ({ k: x[0][0], lv: x[1], at: [[x[3], x[4]]], c: col(x[0][0]), lab: x[0] + (/[AB]/.test(x[0]) ? ' ' + x[1] : ''), no: x[0], name: x[2] }));
+  if (k == 'cctv') return D3.cctv.map(x => ({ k: x[3], lv: 'G', at: [[x[1], x[2]]], c: col(x[3]), name: x[0] }));
+  if (k == 'card') return [...D3.doors.map(([lv, no, p]) => { const s = p[0] == 'S' || p == 'LINK', b = /B$/.test(no) ? 'B' : 'A'; return { k: s ? 's' : 'l', lv, at: [D3.dp[p]], c: col(s ? 's' : 'l'), lab: no, h: 3.2, no, door: true, two: !s, b, name: p == 'LINK' ? 'Link bridge, Block C' : p[0] == 'S' ? 'STR.' + p.slice(1) : `Lift lobby ${b}, door ${p.slice(-1)}` } }), ...D3.gates.map(g => ({ k: 'g', lv: 'G', at: [[g[1], g[2]]], c: col('g'), lab: g[0].split(' ').map(w => w[0]).join('').toUpperCase().replace('RAVO', 'OUT'), h: 2.8, no: '', name: g[0] }))];
+  const OF = { bg: [-1.3, .9], sd: [0, .9], ab: [1.3, .9], ic: [-1.3, -.9], wt: [0, -.9], ot: [1.3, -.9] }, seen = {}; let main = false;
+  return D3.fire.map(f => { const c = C.find(x => x[4].test(f[0]))[0], sys = f[0].startsWith('System'); let lab, dx = OF[c][0], dy = OF[c][1]; if (f[5]) { if (sys) { if (!main) { lab = t('Main panel', 'Panel utama'); main = true; dy = 5 } } else { const q = f[4] + f[1], n = seen[q] = (seen[q] ?? -1) + 1; lab = f[3].split(' - ')[0]; dx = (f[1] == 'B' ? 1 : -1) * (6 + n * 11) } } return { k: c, lv: f[4], at: f[7].map(p => [p[1], p[2], dx, dy]), c: f[5] ? '#dc2626' : col(c), lab, no: f[2] || '', name: f[3], sys: f[0], b: f[1], bad: !!f[5], rough: /Aras sahaja|Anggaran/.test(f[6]), place: f[7].map(p => p[0]).join(', ') } });
+}
+async function lay3(k) {
+  if (!M3 || k == L3) return; sel3 = ''; $('b3l').value = ''; $('b3q').value = ''; bad3 = false;
+  if (k != 'unit' && !D3) { $('b3i').textContent = t('Loading…', 'Memuatkan…'); try { D3 = (await api('b3', {}, 'office')).d } catch (x) { $('b3i').innerHTML = `<p class="warn">${esc(why(x))}</p>`; return } }
+  L3 = k; draw3.k = ''; if (k == 'unit') { M3.layer(null); draw3(); info3('') } else draw3();
+}
+function drawL3() {
+  const k = L3, all = I3[k + L] ||= items3(k), l = $('b3l').value, q = $('b3q').value.trim().toLowerCase();
+  const key = [k, l, q, bad3, L, JSON.stringify(off3)].join('|');
+  if (key != draw3.k) {
+    draw3.k = key; vis3 = all.filter(i => !off3[k + i.k] && (!bad3 || i.bad) && (!q || (/^\d+b?$/.test(q) ? String(i.no).toLowerCase() == q : [i.no, i.name, i.sys, i.b, i.place].join(' ').toLowerCase().includes(q))));
+    const line = k == 'clock' ? ['A', 'B'].flatMap(b => { const s = vis3.filter(i => i.k == b).reverse(); return s.slice(1).map((x, n) => [s[n], x]) }) : [];
+    M3.layer({ name: k, items: vis3, lines: line, walls: k == 'clock', spread: k == 'card' || k == 'cctv', c: k == 'fire', dot: k == 'cctv' ? 1.3 : .62 });
+    const show = vis3.filter(i => !l || i.lv == l); infoL();
+    $('b3x').hidden = !(l || q || bad3 || k == 'cctv'); $('b3x').innerHTML = show.slice(0, 200).map(i => `<button type="button" data-i3="${vis3.indexOf(i)}">${i.no ? `<b>${esc(i.no)}</b> ` : ''}${esc(i.name)}${i.sys ? ` <span class="mut">${esc(i.sys)}</span>` : ''}${i.bad ? ` <em class="tg hi">${t('Fault', 'Rosak')}</em>` : ''}</button>`).join('') || `<p class="mut" style="padding:10px 14px">${t('Nothing matches.', 'Tiada yang sepadan.')}</p>`;
+  }
+  $('b3t').textContent = { clock: t(`${all.length} clocking points (draft)`, `${all.length} titik clocking (draf)`), fire: t(`Fire alarm panel, status from photos on ${D3.fireDate}, not live`, `Panel penggera api, status dari gambar ${D3.fireDate}, bukan live`), card: t(`${all.filter(i => i.door).length} card doors and ${all.filter(i => !i.door).length} barrier gates`, `${all.filter(i => i.door).length} pintu kad dan ${all.filter(i => !i.door).length} palang`), cctv: t(`${all.length} cameras on the ground level`, `${all.length} kamera di aras bawah`) }[k];
+  $('b3k').innerHTML = CAT3[k].map(c => `<button type="button" class="b k3" data-c3="${k + c[0]}" aria-pressed="${!off3[k + c[0]]}"><i style="background:${c[3]}"></i>${t(c[1], c[2])} (${all.filter(i => i.k == c[0]).length})</button>`).join('') + (k == 'fire' ? `<button type="button" class="b" data-bad3="1" aria-pressed="${bad3}">${t('Faults only', 'Rosak sahaja')} (${all.filter(i => i.bad).length})</button>` : '');
+  const have = new Set(all.map(i => i.lv)); $('b3l').innerHTML = `<option value="">${t('All levels', 'Semua tingkat')}</option>` + LV3.filter(x => have.has(x)).map(x => `<option value="${x}">${lvn(x)}</option>`).join(''); $('b3l').value = l;
+  $('b3o').textContent = { clock: t('Places outside the two zigzag routes are proposals. Confirm on site.', 'Lokasi selain dua laluan zigzag adalah cadangan. Sahkan di tapak.'), fire: t('Matched to the panel diagram. Some positions are approximate.', 'Dipadankan dengan rajah panel. Sebahagian kedudukan adalah anggaran.'), card: t('From the as-built drawings. Some positions are approximate. Later upgrades are not shown.', 'Dari pelan as-built. Sebahagian kedudukan adalah anggaran. Perubahan selepas itu tiada.'), cctv: t(D3.camNote[0], D3.camNote[1]) }[k];
+}
+function infoL(i) {
+  if (!i) { $('b3i').innerHTML = `<span class="mut">${t('Turn with one finger, pinch to zoom, tap a point.', 'Pusing dengan satu jari, cubit untuk zoom, tekan titik.')}</span>`; return }
+  const more = i.door ? (i.two ? t('Double door', 'Pintu berkembar') : t('Single door', 'Pintu tunggal')) + ' · ' + t('controller ', 'controller ') + i.no + ' · ' + t('card to enter, push button and break glass to exit', 'kad untuk masuk, butang dan break glass untuk keluar') : i.k == 'g' && L3 == 'card' ? t('Automatic barrier gate', 'Palang automatik') : L3 == 'cctv' ? (i.k == 'b' ? t('Bullet camera', 'Kamera bullet') : t('Dome camera', 'Kamera dome')) : i.sys ? [i.sys + (i.b != '-' ? ' ' + i.b : ''), i.place, i.rough ? t('approximate spot', 'kedudukan anggaran') : ''].filter(Boolean).join(' · ') : '';
+  $('b3i').innerHTML = `<b style="font-size:20px">${esc([i.no, i.name].filter(Boolean).join(' · '))}</b>${i.bad ? ` <em class="tg hi">${t('Fault lamp on', 'Lampu fault menyala')}</em>` : ''}<br>${lvn(i.lv)}${more ? `<br><span class="mut">${esc(more)}</span>` : ''}`;
+}
 function info3(id) {
   sel3 = id; const d = id && M3?.about(id); if (!d) { $('b3i').innerHTML = `<span class="mut">${t('Turn with one finger, pinch to zoom, tap a unit.', 'Pusing dengan satu jari, cubit untuk zoom, tekan unit.')}</span>`; return }
   const u = (AU || []).find(x => x.unit == id), I = in3()[id] || [];
   $('b3i').innerHTML = `<div class="item" style="border:0;padding:0"><div><b style="font-size:20px">${esc(id)}</b> ${u ? `<em class="tg ${AC[u.st]}">${ax(u.st)}</em>` : ''} <span class="mut">${d.two ? t('2 bedroom', '2 bilik') : t('studio / 1 bedroom', 'studio / 1 bilik')}</span>${u ? `<br>${esc([AWHY(u), u.last ? t('last ', 'terakhir ') + dt(u.last) : ''].filter(Boolean).join(' · '))}` : ''}${I.length ? `<br><b>${t('Inside now: ', 'Di dalam sekarang: ')}</b>${esc(I.join(', '))}` : ''}<br><span class="mut">${t('Above ', 'Atas ')}${d.up || '–'} · ${t('below ', 'bawah ')}${d.dn || '–'} · ${t('nearest stairs ', 'tangga terdekat ')}${d.stairs}${d.guess ? '. ' + t('Position on this floor is an estimate.', 'Kedudukan di tingkat ini anggaran.') : ''}</span></div>${u ? `<button class="b" data-a3="${esc(id)}">${t('Open', 'Buka')}</button>` : ''}</div>`;
 }
-$('b3w').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !M3) return; const d = b.dataset; if (d.k3) { on3[d.k3] = !on3[d.k3]; draw3() } if (d.v3) M3.turn(d.v3); if (d.a3) unitA(AU.find(u => u.unit == d.a3)); if (b.id == 'b3b') { const on = b.getAttribute('aria-pressed') != 'true'; b.setAttribute('aria-pressed', on); M3.body(on) } });
-$('b3l').onchange = () => { if (M3) { M3.level($('b3l').value); info3('') } };
-$('b3q').oninput = () => { if (!M3) return; const v = unit($('b3q').value), d = M3.find(v); if (d) { if ($('b3l').value) $('b3l').value = 'L' + d.n; info3(v) } else if ($('b3q').value.trim()) $('b3i').textContent = t('No match yet. Type the whole unit, such as A-20-06.', 'Belum jumpa. Taip unit penuh, contoh A-20-06.'); else info3('') };
+$('b3w').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !M3) return; const d = b.dataset; if (d.l3) return lay3(d.l3); if (d.c3) { off3[d.c3] = !off3[d.c3]; draw3() } if (d.bad3) { bad3 = !bad3; draw3() } if (d.i3) { const i = vis3[+d.i3]; M3.mark(i); infoL(i); return } if (d.k3) { on3[d.k3] = !on3[d.k3]; draw3() } if (d.v3) M3.turn(d.v3); if (d.a3) unitA(AU.find(u => u.unit == d.a3)); if (b.id == 'b3b') { const on = b.getAttribute('aria-pressed') != 'true'; b.setAttribute('aria-pressed', on); M3.body(on) } });
+$('b3l').onchange = () => { if (M3) { M3.level($('b3l').value); L3 == 'unit' ? info3('') : draw3() } };
+$('b3q').oninput = () => { if (!M3) return; if (L3 != 'unit') return draw3(); const v = unit($('b3q').value), d = M3.find(v); if (d) { if ($('b3l').value) $('b3l').value = 'L' + d.n; info3(v) } else if ($('b3q').value.trim()) $('b3i').textContent = t('No match yet. Type the whole unit, such as A-20-06.', 'Belum jumpa. Taip unit penuh, contoh A-20-06.'); else info3('') };
 function unitA(u) {
   const set = st => async () => aput(await api('unitSet', { unit: u.unit, st, note: $('au-note').value.trim() }, 'office'));
   dlg(`<h2>${esc(u.unit)}</h2><p><em class="tg ${AC[u.st]}">${ax(u.st)}</em> ${esc(AWHY(u))}</p><label style="margin:14px 0;display:block"><b>${t('Note', 'Nota')}</b><input id="au-note" maxlength="200" autocomplete="off" value="${esc(u.note)}"></label>${u.ev.length ? `<h3 style="margin:0 0 6px;font-size:17px">${t('Guests', 'Tetamu')}</h3>${u.ev.map(e => `<p style="padding:8px 0;border-top:1px solid var(--line)"><b>${dt(e.at)}</b> ${esc(e.name)}${e.n > 1 ? ' · ' + t(e.n + ' people', e.n + ' orang') : ''}<br><span class="mut">${ax('h_' + e.how)}</span></p>`).join('')}` : ''}`, [...AR.map(s => [ax(s), set(s), s == u.st ? 'p' : '']), ...(u.by == 'office' ? [[t('Clear office decision', 'Padam keputusan pejabat'), set('')]] : []), [t('Close', 'Tutup')]]);
